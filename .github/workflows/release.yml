@@ -10,20 +10,8 @@ permissions:
 
 jobs:
   build-release:
-    name: Release build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            host: linux
-            arch: gcc_64
-            artifact_name: CookBook-linux-x86_64
-          - os: macos-latest
-            host: mac
-            arch: clang_64
-            artifact_name: CookBook-macos
+    name: Release build (Linux)
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
@@ -33,15 +21,14 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.5.3"
-          host: ${{ matrix.host }}
+          host: linux
           target: desktop
-          arch: ${{ matrix.arch }}
+          arch: gcc_64
           cache: true
           setup-python: true
           aqtversion: "==3.3.*"
 
       - name: Install Linux dependencies
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -60,12 +47,6 @@ jobs:
             libfontconfig1-dev \
             libfreetype6-dev
 
-      - name: Show Qt environment
-        run: |
-          echo "QT_ROOT_DIR=$QT_ROOT_DIR"
-          echo "CMAKE_PREFIX_PATH=$CMAKE_PREFIX_PATH"
-          ls -la "$QT_ROOT_DIR" || true
-
       - name: Configure (Release)
         run: |
           cmake -B build \
@@ -77,56 +58,37 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Package Linux
-        if: runner.os == 'Linux'
         run: |
           mkdir -p package
-          if [ -f build/CookBook ]; then
-            cp build/CookBook package/
-          fi
-          cd package && tar -czvf ../${{ matrix.artifact_name }}.tar.gz . && cd ..
-          ls -la *.tar.gz || true
+          cp build/CookBook package/
+          cd package
+          tar -czvf ../CookBook-linux-x86_64.tar.gz .
+          cd ..
 
-      - name: Package macOS
-        if: runner.os == 'macOS'
-        run: |
-          if [ -d build/CookBook.app ]; then
-            ditto -c -k --sequesterRsrc --keepParent build/CookBook.app ${{ matrix.artifact_name }}.zip
-          elif [ -f build/CookBook ]; then
-            mkdir -p package
-            cp build/CookBook package/
-            cd package && zip -r ../${{ matrix.artifact_name }}.zip . && cd ..
-          fi
-          ls -la *.zip || true
-
-      - name: Upload artifacts
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
-          path: |
-            ${{ matrix.artifact_name }}.tar.gz
-            ${{ matrix.artifact_name }}.zip
-          if-no-files-found: ignore
+          name: CookBook-linux-x86_64
+          path: CookBook-linux-x86_64.tar.gz
+          if-no-files-found: error
           retention-days: 30
 
   publish:
     name: Publish GitHub Release
     needs: build-release
     runs-on: ubuntu-latest
+
     steps:
-      - name: Download all artifacts
+      - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
+          name: CookBook-linux-x86_64
           path: artifacts
-
-      - name: List artifacts
-        run: find artifacts -type f | sort
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            artifacts/**/*.tar.gz
-            artifacts/**/*.zip
+          files: artifacts/CookBook-linux-x86_64.tar.gz
           generate_release_notes: true
           draft: false
           prerelease: false
