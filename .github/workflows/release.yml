@@ -3,31 +3,26 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
 
 permissions:
   contents: write
 
-env:
-  QT_VERSION: '6.5.3'
-
 jobs:
   build-release:
-    name: Release (${{ matrix.os }})
+    name: Release build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest]
         include:
-          - os: ubuntu-22.04
-            artifact: CookBook-linux-x86_64
-            archive: CookBook-linux-x86_64.tar.gz
-          - os: windows-2022
-            artifact: CookBook-windows-x86_64
-            archive: CookBook-windows-x86_64.zip
-          - os: macos-13
-            artifact: CookBook-macos-x86_64
-            archive: CookBook-macos-x86_64.tar.gz
+          - os: ubuntu-latest
+            artifact_name: CookBook-linux-x86_64
+            binary: build/CookBook
+          - os: macos-latest
+            artifact_name: CookBook-macos
+            binary: build/CookBook.app
 
     steps:
       - name: Checkout
@@ -36,69 +31,89 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: "6.5.3"
+          modules: qtshadertools
           cache: true
+          aqtversion: "==3.1.*"
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            ninja-build libgl1-mesa-dev libxkbcommon-dev \
-            libxcb-cursor0 libxcb-xinerama0 libsqlite3-dev patchelf
+            libgl1-mesa-dev \
+            libxkbcommon-dev \
+            libxcb-cursor0 \
+            libxcb-cursor-dev \
+            libxcb-xinerama0 \
+            libxcb-icccm4 \
+            libxcb-image0 \
+            libxcb-keysyms1 \
+            libxcb-render-util0 \
+            libxcb-shape0
 
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Configure (Release)
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}"
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
 
-      # ---------- Deploy Qt runtime ----------
-      - name: Deploy Qt (Linux)
+      - name: Package Linux
         if: runner.os == 'Linux'
         run: |
-          mkdir -p dist
-          cp build/CookBook dist/
-          # windeployqt-аналог для Linux — linuxdeployqt не всегда доступен,
-          # поэтому используем qt-cmake / deploy скрипт Qt:
-          if [ -x "$QT_ROOT_DIR/bin/qt-cmake" ]; then
-            "$QT_ROOT_DIR/bin/qt-cmake" --version >/dev/null 2>&1 || true
+          mkdir -p package
+          cp "${{ matrix.binary }}" package/
+          # Deploy Qt libs if available
+          if command -v linuxdeployqt &>/dev/null; then
+            linuxdeployqt package/CookBook -qmldir=qml -bundle-non-qt-libs
           fi
-          # Копируем плагины Qt вручную (минимально необходимое)
-          cp -r "$QT_ROOT_DIR/plugins/platforms" dist/ 2>/dev/null || true
-          cp -r "$QT_ROOT_DIR/plugins/sqldrivers" dist/ 2>/dev/null || true
-          patchelf --set-rpath '$ORIGIN' dist/CookBook || true
+          cd package && tar -czvf ../${{ matrix.artifact_name }}.tar.gz .
+          cd ..
 
-      - name: Deploy Qt (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item build\CookBook.exe dist\
-          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir qml dist\CookBook.exe
-
-      - name: Deploy Qt (macOS)
+      - name: Package macOS
         if: runner.os == 'macOS'
         run: |
-          mkdir -p dist
-          cp -R build/CookBook.app dist/
-          "$QT_ROOT_DIR/bin/macdeployqt" dist/CookBook.app -qmldir=qml
+          # Create a simple archive of the .app
+          if [ -d "${{ matrix.binary }}" ]; then
+            ditto -c -k --sequesterRsrc --keepParent "${{ matrix.binary }}" ${{ matrix.artifact_name }}.zip
+          else
+            # Fallback if .app structure differs
+            mkdir -p package
+            cp -R build/CookBook* package/ 2>/dev/null || true
+            cd package && zip -r ../${{ matrix.artifact_name }}.zip . && cd ..
+          fi
 
-      # ---------- Archive ----------
-      - name: Archive (Linux/macOS)
-        if: runner.os != 'Windows'
-        run: tar -czf ${{ matrix.archive }} -C dist .
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: |
+            ${{ matrix.artifact_name }}.tar.gz
+            ${{ matrix.artifact_name }}.zip
+          if-no-files-found: ignore
+          retention-days: 30
 
-      - name: Archive (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Compress-Archive -Path dist\* -DestinationPath ${{ matrix.archive }}
+  publish:
+    name: Publish GitHub Release
+    needs: build-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
 
-      # ---------- Upload to GitHub Release ----------
-      - name: Upload to Release
+      - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.archive }}
+          files: |
+            artifacts/**/*.tar.gz
+            artifacts/**/*.zip
           generate_release_notes: true
           draft: false
           prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

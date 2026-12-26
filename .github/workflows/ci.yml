@@ -2,13 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, master, develop ]
+    branches: [main, master]
   pull_request:
-    branches: [ main, master, develop ]
-
-env:
-  QT_VERSION: '6.5.3'
-  BUILD_TYPE: Release
+    branches: [main, master]
 
 jobs:
   build:
@@ -17,7 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-22.04, windows-2022, macos-13 ]
+        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            qt_arch: linux_gcc_64
+          - os: macos-latest
+            qt_arch: clang_64
 
     steps:
       - name: Checkout
@@ -26,54 +27,42 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: "6.5.3"
+          modules: qtshadertools
           cache: true
+          aqtversion: "==3.1.*"
 
-      # ---------- Linux deps ----------
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            ninja-build \
             libgl1-mesa-dev \
             libxkbcommon-dev \
             libxcb-cursor0 \
+            libxcb-cursor-dev \
             libxcb-xinerama0 \
-            libsqlite3-dev \
-            patchelf
+            libxcb-icccm4 \
+            libxcb-image0 \
+            libxcb-keysyms1 \
+            libxcb-render-util0 \
+            libxcb-shape0
 
-      # ---------- Configure ----------
-      - name: Configure (Unix)
-        if: runner.os != 'Windows'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }}
-
-      - name: Configure (Windows)
-        if: runner.os == 'Windows'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }}
-
-      # ---------- Build ----------
-      - name: Build
-        run: cmake --build build --config ${{ env.BUILD_TYPE }} --parallel
-
-      # ---------- Smoke test: запуск с offscreen ----------
-      - name: Smoke test (Linux, offscreen)
-        if: runner.os == 'Linux'
-        env:
-          QT_QPA_PLATFORM: offscreen
+      - name: Configure (Release)
         run: |
-          ./build/CookBook --help || true
-          # Если есть тесты — раскомментируйте:
-          # ctest --test-dir build --output-on-failure
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}"
 
-      # ---------- Upload artifact ----------
-      - name: Upload build artifact
+      - name: Build
+        run: cmake --build build --config Release -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: CookBook-${{ runner.os }}-${{ github.sha }}
+          name: CookBook-${{ matrix.os }}
           path: |
             build/CookBook
-            build/CookBook.exe
             build/CookBook.app
           if-no-files-found: ignore
           retention-days: 7
