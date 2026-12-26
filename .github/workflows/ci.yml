@@ -27,7 +27,6 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          modules: 'qtquickdialogs2 qtsql'
           cache: true
 
       # ---------- Linux deps ----------
