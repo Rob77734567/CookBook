@@ -71,7 +71,7 @@ set_source_files_properties(qml/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
 )
 
-qt_add_qml_module(CookBook
+qt_add_qml_module(CookBookApp
     URI CookBook
     VERSION 1.0
 
@@ -92,7 +92,7 @@ qt_add_qml_module(CookBook
 # Подключение библиотек
 # ==========================================
 
-target_link_libraries(CookBook
+target_link_libraries(CookBookApp
     PRIVATE
         Qt6::Quick
         Qt6::Gui
