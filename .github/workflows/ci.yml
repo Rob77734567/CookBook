@@ -13,12 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         include:
           - os: ubuntu-latest
-            qt_arch: linux_gcc_64
+            host: linux
+            arch: gcc_64
           - os: macos-latest
-            qt_arch: clang_64
+            host: mac
+            arch: clang_64
 
     steps:
       - name: Checkout
@@ -28,8 +29,12 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.5.3"
-          modules: qtshadertools
+          host: ${{ matrix.host }}
+          target: desktop
+          arch: ${{ matrix.arch }}
+          modules: "qtsql qtshadertools"
           cache: true
+          setup-python: false
           aqtversion: "==3.1.*"
 
       - name: Install Linux dependencies
@@ -37,6 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
+            build-essential \
             libgl1-mesa-dev \
             libxkbcommon-dev \
             libxcb-cursor0 \
@@ -46,16 +52,28 @@ jobs:
             libxcb-image0 \
             libxcb-keysyms1 \
             libxcb-render-util0 \
-            libxcb-shape0
+            libxcb-shape0 \
+            libxcb-xfixes0 \
+            libfontconfig1-dev \
+            libfreetype6-dev
+
+      - name: Show Qt environment
+        run: |
+          echo "QT_ROOT_DIR=$QT_ROOT_DIR"
+          echo "CMAKE_PREFIX_PATH=$CMAKE_PREFIX_PATH"
+          echo "Qt6_DIR=$Qt6_DIR"
+          ls -la "$QT_ROOT_DIR" || true
+          which qmake6 || which qmake || true
 
       - name: Configure (Release)
         run: |
           cmake -B build \
+            -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}"
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
 
       - name: Build
-        run: cmake --build build --config Release -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+        run: cmake --build build --config Release --parallel
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
