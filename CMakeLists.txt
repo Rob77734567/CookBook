@@ -30,7 +30,7 @@ qt_standard_project_setup(REQUIRES 6.5)
 # Исполняемый файл
 # ==========================================
 
-qt_add_executable(CookBook
+qt_add_executable(CookBookApp
 
     src/main.cpp
 
