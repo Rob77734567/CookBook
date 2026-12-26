@@ -36,10 +36,9 @@ jobs:
           host: ${{ matrix.host }}
           target: desktop
           arch: ${{ matrix.arch }}
-          modules: "qtsql qtshadertools"
           cache: true
-          setup-python: false
-          aqtversion: "==3.1.*"
+          setup-python: true
+          aqtversion: "==3.3.*"
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'

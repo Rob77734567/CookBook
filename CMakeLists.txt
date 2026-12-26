@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.21)
 
 project(CookBook
@@ -17,7 +18,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Поиск Qt
 # ==========================================
 
-find_package(Qt6 REQUIRED COMPONENTS
+find_package(Qt6 6.5 REQUIRED COMPONENTS
     Quick
     Gui
     QuickDialogs2
@@ -31,7 +32,6 @@ qt_standard_project_setup(REQUIRES 6.5)
 # ==========================================
 
 qt_add_executable(CookBookApp
-
     src/main.cpp
 
     # Database
@@ -47,13 +47,10 @@ qt_add_executable(CookBookApp
     # Repositories
     src/repositories/RecipeRepository.h
     src/repositories/RecipeRepository.cpp
-
     src/repositories/FavoriteRepository.h
     src/repositories/FavoriteRepository.cpp
-
     src/repositories/AllergenRepository.h
     src/repositories/AllergenRepository.cpp
-
     src/repositories/IngredientRepository.h
     src/repositories/IngredientRepository.cpp
 
